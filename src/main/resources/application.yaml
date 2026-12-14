@@ -6,8 +6,8 @@ spring:
     name: TravelAPI
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/travel_api}
-    username: ${DB_USERNAME:travel_user}
-    password: ${DB_PASSWORD:travel_password}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:friger0999}
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 20
