@@ -21,6 +21,7 @@ public record LocationResponse(
         @JsonProperty("departure_date") OffsetDateTime departureDate,
         BigDecimal budget,
         String notes,
+        Integer version,
         @JsonProperty("created_at") OffsetDateTime createdAt
 ) {
     public static LocationResponse from(Location location) {
@@ -36,6 +37,7 @@ public record LocationResponse(
                 .departureDate(location.getDepartureDate())
                 .budget(location.getBudget())
                 .notes(location.getNotes())
+                .version(location.getVersion())
                 .createdAt(location.getCreatedAt())
                 .build();
     }

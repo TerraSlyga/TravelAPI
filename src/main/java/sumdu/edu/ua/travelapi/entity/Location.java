@@ -14,6 +14,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import jakarta.persistence.Version;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -136,6 +137,17 @@ public class Location {
     @Column(name = "notes", columnDefinition = "TEXT")
     private String notes;
 
+    @Version
+    @Positive(message = "Version must be greater than 0")
+    @Column(
+            name = "version",
+            nullable = false,
+            check = @CheckConstraint(name = "check_location_version_positive", constraint = "version > 0")
+    )
+    @ColumnDefault("1")
+    @Builder.Default
+    private Integer version = 1;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     @ColumnDefault("NOW()")
     private OffsetDateTime createdAt;
@@ -147,6 +159,9 @@ public class Location {
 
     @PrePersist
     protected void onCreate() {
+        if (version == null) {
+            version = 1;
+        }
         if (createdAt == null) {
             createdAt = OffsetDateTime.now(ZoneOffset.UTC);
         }

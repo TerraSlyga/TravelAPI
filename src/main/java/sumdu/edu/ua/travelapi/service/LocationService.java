@@ -1,7 +1,11 @@
 package sumdu.edu.ua.travelapi.service;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.OptimisticLockException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -12,13 +16,16 @@ import sumdu.edu.ua.travelapi.dto.LocationResponse;
 import sumdu.edu.ua.travelapi.dto.UpdateLocationRequest;
 import sumdu.edu.ua.travelapi.entity.Location;
 import sumdu.edu.ua.travelapi.entity.TravelPlan;
+import sumdu.edu.ua.travelapi.exception.OptimisticLockConflictException;
 import sumdu.edu.ua.travelapi.exception.ResourceNotFoundException;
 import sumdu.edu.ua.travelapi.exception.ValidationException;
 import sumdu.edu.ua.travelapi.repository.LocationRepository;
 import sumdu.edu.ua.travelapi.repository.TravelPlanRepository;
 import sumdu.edu.ua.travelapi.security.XssSanitizer;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -28,6 +35,7 @@ public class LocationService {
     private final LocationRepository locationRepo;
     private final TravelPlanRepository planRepo;
     private final PlatformTransactionManager txManager;
+    private final EntityManager entityManager;
     private final XssSanitizer sanitizer;
 
     public LocationResponse appendStop(UUID planId, CreateLocationRequest payload) {
@@ -57,6 +65,7 @@ public class LocationService {
                             .departureDate(payload.departureDate())
                             .budget(payload.budget())
                             .notes(safeNotes)
+                            .version(1)
                             .build();
                     return LocationResponse.from(locationRepo.saveAndFlush(entity));
                 });
@@ -70,39 +79,67 @@ public class LocationService {
         throw lastViolation != null ? lastViolation : new IllegalStateException("Order allocation failed");
     }
 
-    @Transactional
     public LocationResponse editStop(UUID stopId, UpdateLocationRequest patch) {
-        Location target = locationRepo.findById(stopId)
-                .orElseThrow(() -> new ResourceNotFoundException("Location not found"));
+        TransactionTemplate updateTx = new TransactionTemplate(txManager);
+        try {
+            return updateTx.execute(txStatus -> {
+                Location target = locationRepo.findById(stopId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Location not found"));
 
-        if (patch.name() != null) {
-            target.setName(cleanRequiredLabel(patch.name()));
-        }
-        if (patch.address() != null) {
-            target.setAddress(sanitizer.sanitize(patch.address()));
-        }
-        if (patch.latitude() != null) {
-            target.setLatitude(patch.latitude());
-        }
-        if (patch.longitude() != null) {
-            target.setLongitude(patch.longitude());
-        }
-        if (patch.budget() != null) {
-            target.setBudget(patch.budget());
-        }
-        if (patch.notes() != null) {
-            target.setNotes(sanitizer.sanitize(patch.notes()));
-        }
+                if (!Objects.equals(target.getVersion(), patch.version())) {
+                    throw new OptimisticLockConflictException("Location", target.getVersion());
+                }
 
-        OffsetDateTime effStart = patch.arrivalDate() != null ? patch.arrivalDate() : target.getArrivalDate();
-        OffsetDateTime effEnd = patch.departureDate() != null ? patch.departureDate() : target.getDepartureDate();
-        if (effStart != null && effEnd != null && effEnd.isBefore(effStart)) {
-            throw new ValidationException("Departure date must be on or after arrival date");
-        }
-        target.setArrivalDate(effStart);
-        target.setDepartureDate(effEnd);
+                boolean mutated = false;
+                if (patch.name() != null) {
+                    String nextName = cleanRequiredLabel(patch.name());
+                    mutated |= !Objects.equals(target.getName(), nextName);
+                    target.setName(nextName);
+                }
+                if (patch.address() != null) {
+                    String nextAddr = sanitizer.sanitize(patch.address());
+                    mutated |= !Objects.equals(target.getAddress(), nextAddr);
+                    target.setAddress(nextAddr);
+                }
+                if (patch.latitude() != null) {
+                    mutated |= !sameDecimal(target.getLatitude(), patch.latitude());
+                    target.setLatitude(patch.latitude());
+                }
+                if (patch.longitude() != null) {
+                    mutated |= !sameDecimal(target.getLongitude(), patch.longitude());
+                    target.setLongitude(patch.longitude());
+                }
+                if (patch.budget() != null) {
+                    mutated |= !sameDecimal(target.getBudget(), patch.budget());
+                    target.setBudget(patch.budget());
+                }
+                if (patch.notes() != null) {
+                    String nextNotes = sanitizer.sanitize(patch.notes());
+                    mutated |= !Objects.equals(target.getNotes(), nextNotes);
+                    target.setNotes(nextNotes);
+                }
 
-        return LocationResponse.from(locationRepo.saveAndFlush(target));
+                OffsetDateTime effStart = patch.arrivalDate() != null ? patch.arrivalDate() : target.getArrivalDate();
+                OffsetDateTime effEnd = patch.departureDate() != null ? patch.departureDate() : target.getDepartureDate();
+                if (effStart != null && effEnd != null && effEnd.isBefore(effStart)) {
+                    throw new ValidationException("Departure date must be on or after arrival date");
+                }
+                mutated |= !Objects.equals(target.getArrivalDate(), effStart);
+                mutated |= !Objects.equals(target.getDepartureDate(), effEnd);
+                target.setArrivalDate(effStart);
+                target.setDepartureDate(effEnd);
+
+                if (!mutated) {
+                    entityManager.lock(target, LockModeType.OPTIMISTIC_FORCE_INCREMENT);
+                }
+
+                return LocationResponse.from(locationRepo.saveAndFlush(target));
+            });
+        } catch (ObjectOptimisticLockingFailureException | OptimisticLockException ex) {
+            Integer currentVer = locationRepo.findVersionById(stopId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Location not found"));
+            throw new OptimisticLockConflictException("Location", currentVer);
+        }
     }
 
     @Transactional
@@ -110,6 +147,13 @@ public class LocationService {
         Location target = locationRepo.findById(stopId)
                 .orElseThrow(() -> new ResourceNotFoundException("Location not found"));
         locationRepo.delete(target);
+    }
+
+    private boolean sameDecimal(BigDecimal left, BigDecimal right) {
+        if (left == right) {
+            return true;
+        }
+        return left != null && right != null && left.compareTo(right) == 0;
     }
 
     private String cleanRequiredLabel(String raw) {

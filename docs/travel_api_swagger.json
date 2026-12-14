@@ -215,7 +215,7 @@
     "/api/locations/{id}": {
       "put": {
         "summary": "Update location",
-        "description": "Update location details",
+        "description": "Update location details using optimistic locking",
         "tags": ["Locations"],
         "parameters": [
           {
@@ -248,6 +248,9 @@
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/ConflictError"
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
@@ -479,7 +482,7 @@
       },
       "Location": {
         "type": "object",
-        "required": ["id", "travel_plan_id", "name", "visit_order", "created_at"],
+        "required": ["id", "travel_plan_id", "name", "visit_order", "version", "created_at"],
         "properties": {
           "id": {
             "type": "string",
@@ -550,6 +553,11 @@
             "nullable": true,
             "description": "Additional notes about this location"
           },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Version number for optimistic locking"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -608,11 +616,17 @@
             "type": "string",
             "nullable": true,
             "description": "Additional notes"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Current version number for optimistic locking"
           }
         }
       },
       "UpdateLocationRequest": {
         "type": "object",
+        "required": ["version"],
         "properties": {
           "name": {
             "type": "string",
@@ -661,6 +675,11 @@
             "type": "string",
             "nullable": true,
             "description": "Additional notes"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Current version number for optimistic locking"
           }
         }
       },
@@ -721,7 +740,7 @@
       },
       "ConflictResponse": {
         "type": "object",
-        "required": ["error", "currentVersion"],
+        "required": ["error", "current_version"],
         "properties": {
           "error": {
             "type": "string",
@@ -824,10 +843,18 @@
             },
             "examples": {
               "version_conflict": {
-                "summary": "Version conflict",
+                "summary": "Travel plan version conflict",
                 "value": {
                   "error": "Conflict: Travel plan was modified by another user",
-                  "currentVersion": 5,
+                  "current_version": 5,
+                  "message": "Please refresh and try again"
+                }
+              },
+              "location_version_conflict": {
+                "summary": "Location version conflict",
+                "value": {
+                  "error": "Conflict: Location was modified by another user",
+                  "current_version": 2,
                   "message": "Please refresh and try again"
                 }
               }

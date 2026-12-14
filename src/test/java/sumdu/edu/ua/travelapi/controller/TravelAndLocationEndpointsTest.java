@@ -9,6 +9,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import sumdu.edu.ua.travelapi.dto.CreateLocationRequest;
 import sumdu.edu.ua.travelapi.dto.LocationResponse;
+import sumdu.edu.ua.travelapi.dto.UpdateLocationRequest;
+import sumdu.edu.ua.travelapi.exception.OptimisticLockConflictException;
 import sumdu.edu.ua.travelapi.service.LocationService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -169,12 +171,28 @@ class TravelAndLocationEndpointsTest {
                                 {
                                   "name": "Eiffel Tower (Night Visit)",
                                   "budget": 30.00,
-                                  "notes": "Night illumination"
+                                  "notes": "Night illumination",
+                                  "version": 1
                                 }
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Eiffel Tower (Night Visit)"))
-                .andExpect(jsonPath("$.budget").value(30.00));
+                .andExpect(jsonPath("$.budget").value(30.00))
+                .andExpect(jsonPath("$.version").value(2));
+
+        mockMvc.perform(put("/api/locations/" + stop1Id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Stale Overwrite Attempt",
+                                  "budget": 999.00,
+                                  "version": 1
+                                }
+                                """))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error", containsString("Conflict")))
+                .andExpect(jsonPath("$.error", containsString("modified")))
+                .andExpect(jsonPath("$.current_version").value(2));
 
         mockMvc.perform(delete("/api/locations/" + stop2Id))
                 .andExpect(status().isNoContent());
@@ -247,6 +265,54 @@ class TravelAndLocationEndpointsTest {
                 .hasSize(workerCount)
                 .doesNotHaveDuplicates()
                 .containsExactlyInAnyOrder(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+
+        UUID targetStopId = futures.getFirst().get().id();
+        ExecutorService editPool = Executors.newFixedThreadPool(workerCount);
+        CountDownLatch editReady = new CountDownLatch(workerCount);
+        CountDownLatch editGo = new CountDownLatch(1);
+        List<Future<Boolean>> editOutcomes = new ArrayList<>();
+
+        for (int idx = 1; idx <= workerCount; idx++) {
+            final int editorId = idx;
+            editOutcomes.add(editPool.submit(() -> {
+                editReady.countDown();
+                assertThat(editGo.await(5, TimeUnit.SECONDS)).isTrue();
+                try {
+                    locationService.editStop(targetStopId, new UpdateLocationRequest(
+                            "Edited by #" + editorId,
+                            null,
+                            null,
+                            null,
+                            null,
+                            null,
+                            new BigDecimal("42.00"),
+                            "Editor " + editorId,
+                            1
+                    ));
+                    return true;
+                } catch (OptimisticLockConflictException conflict) {
+                    assertThat(conflict.getCurrentVersion()).isEqualTo(2);
+                    return false;
+                }
+            }));
+        }
+
+        assertThat(editReady.await(5, TimeUnit.SECONDS)).isTrue();
+        editGo.countDown();
+
+        int winners = 0;
+        int conflicts = 0;
+        for (Future<Boolean> outcome : editOutcomes) {
+            if (outcome.get(10, TimeUnit.SECONDS)) {
+                winners++;
+            } else {
+                conflicts++;
+            }
+        }
+        editPool.shutdown();
+
+        assertThat(winners).isEqualTo(1);
+        assertThat(conflicts).isEqualTo(workerCount - 1);
 
         mockMvc.perform(delete("/api/travel-plans/" + planId))
                 .andExpect(status().isNoContent());

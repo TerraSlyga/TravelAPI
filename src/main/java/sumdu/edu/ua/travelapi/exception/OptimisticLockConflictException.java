@@ -8,7 +8,11 @@ public class OptimisticLockConflictException extends RuntimeException {
     private final Integer currentVersion;
 
     public OptimisticLockConflictException(Integer currentVersion) {
-        super("Conflict: Travel plan was modified by another user");
+        this("Travel plan", currentVersion);
+    }
+
+    public OptimisticLockConflictException(String resourceName, Integer currentVersion) {
+        super("Conflict: " + resourceName + " was modified by another user");
         this.currentVersion = currentVersion;
     }
 }

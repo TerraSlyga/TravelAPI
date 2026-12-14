@@ -5,6 +5,8 @@ import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
@@ -18,7 +20,10 @@ public record UpdateLocationRequest(
         @JsonProperty("arrival_date") OffsetDateTime arrivalDate,
         @JsonProperty("departure_date") OffsetDateTime departureDate,
         @DecimalMin("0.00") @Digits(integer = 8, fraction = 2) BigDecimal budget,
-        String notes
+        String notes,
+        @NotNull(message = "Version is required")
+        @Min(value = 1, message = "Version must be at least 1")
+        Integer version
 ) {
     @AssertTrue(message = "departure_date must not precede arrival_date")
     public boolean isChronological() {

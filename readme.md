@@ -37,6 +37,7 @@ Location {
   departure_date?: timestamp
   budget?: decimal
   notes?: text
+  version: integer = 1     // Optimistic locking
   created_at: timestamp
 }
 
