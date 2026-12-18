@@ -22,3 +22,11 @@ spring:
         format_sql: true
         jdbc:
           time_zone: UTC
+
+travelapi:
+  cache:
+    enabled: ${CACHE_ENABLED:true}
+    active-users: ${CACHE_ACTIVE_USERS:1200}
+    plans-per-active-user: ${CACHE_PLANS_PER_USER:2}
+    list-pages-capacity: ${CACHE_LIST_PAGES_CAPACITY:64}
+    ttl: ${CACHE_TTL:5m}

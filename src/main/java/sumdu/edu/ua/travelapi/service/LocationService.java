@@ -11,6 +11,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import sumdu.edu.ua.travelapi.cache.TravelPlanReadCache;
 import sumdu.edu.ua.travelapi.dto.CreateLocationRequest;
 import sumdu.edu.ua.travelapi.dto.LocationResponse;
 import sumdu.edu.ua.travelapi.dto.UpdateLocationRequest;
@@ -37,6 +38,7 @@ public class LocationService {
     private final PlatformTransactionManager txManager;
     private final EntityManager entityManager;
     private final XssSanitizer sanitizer;
+    private final TravelPlanReadCache readCache;
 
     public LocationResponse appendStop(UUID planId, CreateLocationRequest payload) {
         String safeName = cleanRequiredLabel(payload.name());
@@ -67,7 +69,11 @@ public class LocationService {
                             .notes(safeNotes)
                             .version(1)
                             .build();
-                    return LocationResponse.from(locationRepo.saveAndFlush(entity));
+
+                    Location saved = locationRepo.saveAndFlush(entity);
+                    LocationResponse response = LocationResponse.from(saved);
+                    readCache.appendLocationAfterCommit(planId, response);
+                    return response;
                 });
                 if (stored != null) {
                     return stored;
@@ -133,7 +139,10 @@ public class LocationService {
                     entityManager.lock(target, LockModeType.OPTIMISTIC_FORCE_INCREMENT);
                 }
 
-                return LocationResponse.from(locationRepo.saveAndFlush(target));
+                Location saved = locationRepo.saveAndFlush(target);
+                LocationResponse response = LocationResponse.from(saved);
+                readCache.replaceLocationAfterCommit(response.travelPlanId(), response);
+                return response;
             });
         } catch (ObjectOptimisticLockingFailureException | OptimisticLockException ex) {
             Integer currentVer = locationRepo.findVersionById(stopId)
@@ -146,7 +155,9 @@ public class LocationService {
     public void removeStop(UUID stopId) {
         Location target = locationRepo.findById(stopId)
                 .orElseThrow(() -> new ResourceNotFoundException("Location not found"));
+        UUID parentPlanId = target.getTravelPlan().getId();
         locationRepo.delete(target);
+        readCache.removeLocationAfterCommit(parentPlanId, stopId);
     }
 
     private boolean sameDecimal(BigDecimal left, BigDecimal right) {

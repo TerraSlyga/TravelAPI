@@ -5,8 +5,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import sumdu.edu.ua.travelapi.cache.TravelPlanReadCache;
 import sumdu.edu.ua.travelapi.dto.CreateTravelPlanRequest;
 import sumdu.edu.ua.travelapi.dto.TravelPlanDetailsResponse;
 import sumdu.edu.ua.travelapi.dto.TravelPlanResponse;
@@ -38,28 +40,42 @@ public class TravelPlanService {
 
     private final TravelPlanRepository travelPlanRepository;
     private final TransactionTemplate transactionTemplate;
+    private final PlatformTransactionManager transactionManager;
     private final XssSanitizer xssSanitizer;
+    private final TravelPlanReadCache readCache;
 
-    @Transactional(readOnly = true)
+    private TransactionTemplate readOnlyTxTemplate() {
+        TransactionTemplate readTx = new TransactionTemplate(transactionManager);
+        readTx.setReadOnly(true);
+        return readTx;
+    }
+
     public List<TravelPlanSummaryResponse> listTravelPlans(Integer page, Integer size) {
-        List<TravelPlanSummaryProjection> projections;
+        Integer resolvedPage = null;
+        Integer resolvedSize = null;
+
         if (page != null || size != null) {
-            int resolvedPage = page != null ? page : 0;
-            int resolvedSize = size != null ? size : DEFAULT_PAGE_SIZE;
+            resolvedPage = page != null ? page : 0;
+            resolvedSize = size != null ? size : DEFAULT_PAGE_SIZE;
             if (resolvedPage < 0) {
                 throw new ValidationException("Page index must be non-negative");
             }
             if (resolvedSize < 1 || resolvedSize > MAX_PAGE_SIZE) {
                 throw new ValidationException("Page size must be between 1 and " + MAX_PAGE_SIZE);
             }
-            projections = travelPlanRepository.findAllWithLocationCount(PageRequest.of(resolvedPage, resolvedSize));
-        } else {
-            projections = travelPlanRepository.findAllWithLocationCount();
         }
 
-        return projections.stream()
-                .map(p -> TravelPlanSummaryResponse.from(p.getTravelPlan(), p.getLocationCount()))
-                .toList();
+        final Integer cachePage = resolvedPage;
+        final Integer cacheSize = resolvedSize;
+
+        return readCache.getOrLoadPlanList(
+                cachePage,
+                cacheSize,
+                () -> readOnlyTxTemplate().execute(status -> mapProjections(travelPlanRepository.findAllWithLocationCount())),
+                () -> readOnlyTxTemplate().execute(status -> mapProjections(
+                        travelPlanRepository.findAllWithLocationCount(PageRequest.of(cachePage, cacheSize))
+                ))
+        );
     }
 
     @Transactional
@@ -79,14 +95,16 @@ public class TravelPlanService {
                 .build();
 
         TravelPlan saved = travelPlanRepository.saveAndFlush(plan);
+        readCache.refreshPlanAfterCommit(saved.getId(), TravelPlanDetailsResponse.from(saved));
         return TravelPlanResponse.from(saved);
     }
 
-    @Transactional(readOnly = true)
     public TravelPlanDetailsResponse getTravelPlanById(UUID id) {
-        TravelPlan plan = travelPlanRepository.findByIdWithLocations(id)
-                .orElseThrow(() -> new ResourceNotFoundException(PLAN_NOT_FOUND_MESSAGE));
-        return TravelPlanDetailsResponse.from(plan);
+        return readCache.getOrLoadPlanDetails(id, () -> readOnlyTxTemplate().execute(status -> {
+            TravelPlan plan = travelPlanRepository.findByIdWithLocations(id)
+                    .orElseThrow(() -> new ResourceNotFoundException(PLAN_NOT_FOUND_MESSAGE));
+            return TravelPlanDetailsResponse.from(plan);
+        }));
     }
 
     public TravelPlanResponse updateTravelPlan(UUID id, UpdateTravelPlanRequest request) {
@@ -131,6 +149,10 @@ public class TravelPlanService {
                 plan.setUpdatedAt(now);
 
                 TravelPlan saved = travelPlanRepository.saveAndFlush(plan);
+
+                // Zero-join write-through refresh on PUT version bump
+                readCache.refreshPlanMetadataAfterCommit(scalarSnapshot(saved));
+
                 return TravelPlanResponse.from(saved);
             });
         } catch (ObjectOptimisticLockingFailureException | OptimisticLockException ex) {
@@ -145,6 +167,30 @@ public class TravelPlanService {
         TravelPlan plan = travelPlanRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(PLAN_NOT_FOUND_MESSAGE));
         travelPlanRepository.delete(plan);
+        readCache.evictPlanAfterCommit(id);
+    }
+
+    private static List<TravelPlanSummaryResponse> mapProjections(List<TravelPlanSummaryProjection> projections) {
+        return projections.stream()
+                .map(p -> TravelPlanSummaryResponse.from(p.getTravelPlan(), p.getLocationCount()))
+                .toList();
+    }
+
+    private static TravelPlanDetailsResponse scalarSnapshot(TravelPlan plan) {
+        return TravelPlanDetailsResponse.builder()
+                .id(plan.getId())
+                .title(plan.getTitle())
+                .description(plan.getDescription())
+                .startDate(plan.getStartDate())
+                .endDate(plan.getEndDate())
+                .budget(plan.getBudget())
+                .currency(plan.getCurrency())
+                .isPublic(plan.getIsPublic())
+                .version(plan.getVersion())
+                .createdAt(plan.getCreatedAt())
+                .updatedAt(plan.getUpdatedAt())
+                .locations(List.of())
+                .build();
     }
 
     private String sanitizeRequiredTitle(String rawTitle) {

@@ -40,4 +40,39 @@ public record TravelPlanSummaryResponse(
                 .locationCount(locationCount)
                 .build();
     }
+
+    public static TravelPlanSummaryResponse fromDetails(TravelPlanDetailsResponse details) {
+        long count = details.locations() == null ? 0L : details.locations().size();
+        return TravelPlanSummaryResponse.builder()
+                .id(details.id())
+                .title(details.title())
+                .description(details.description())
+                .startDate(details.startDate())
+                .endDate(details.endDate())
+                .budget(details.budget())
+                .currency(details.currency())
+                .isPublic(details.isPublic())
+                .version(details.version())
+                .createdAt(details.createdAt())
+                .updatedAt(details.updatedAt())
+                .locationCount(count)
+                .build();
+    }
+
+    public TravelPlanSummaryResponse withLocationCount(long nextLocationCount) {
+        return TravelPlanSummaryResponse.builder()
+                .id(id)
+                .title(title)
+                .description(description)
+                .startDate(startDate)
+                .endDate(endDate)
+                .budget(budget)
+                .currency(currency)
+                .isPublic(isPublic)
+                .version(version)
+                .createdAt(createdAt)
+                .updatedAt(updatedAt)
+                .locationCount(Math.max(0L, nextLocationCount))
+                .build();
+    }
 }
