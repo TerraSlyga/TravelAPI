@@ -1,0 +1,14 @@
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'repuser') THEN
+        CREATE ROLE repuser WITH LOGIN REPLICATION PASSWORD 'rep_pass';
+    END IF;
+    EXECUTE format('GRANT CONNECT ON DATABASE %I TO repuser', current_database());
+END
+$$;
+
+GRANT USAGE ON SCHEMA public TO repuser;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO repuser;
+
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+GRANT SELECT ON TABLES TO repuser;
