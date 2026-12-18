@@ -47,18 +47,23 @@ services:
     image: postgres:16-alpine
     container_name: travel-api-postgres
     restart: unless-stopped
+    entrypoint: ["/bin/bash", "/docker-entrypoint-replications/entrypoint-primary.sh"]
     command:
       - "postgres"
       - "-c"
-      - "wal_level=logical"
-      - "-c"
-      - "max_replication_slots=10"
+      - "wal_level=replica"
       - "-c"
       - "max_wal_senders=10"
       - "-c"
-      - "max_logical_replication_workers=4"
+      - "max_replication_slots=10"
       - "-c"
-      - "max_worker_processes=10"
+      - "wal_keep_size=64MB"
+      - "-c"
+      - "hot_standby=on"
+      - "-c"
+      - "synchronous_commit=${POSTGRES_SYNC_COMMIT:-on}"
+      - "-c"
+      - "synchronous_standby_names=${POSTGRES_SYNC_STANDBY_NAMES:-}"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-travel_api}
       POSTGRES_USER: ${POSTGRES_USER:-travel_user}
@@ -69,7 +74,7 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./db/replications/common/500_orchestrate.sh:/docker-entrypoint-initdb.d/500_orchestrate.sh:ro
       - ./db/migrations:/docker-entrypoint-migrations:ro
-      - ./db/replications/publisher:/docker-entrypoint-replications:ro
+      - ./db/replications/primary:/docker-entrypoint-replications:ro
     networks:
       - backend
     healthcheck:
@@ -94,23 +99,28 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    entrypoint: ["/bin/bash", "/docker-entrypoint-replications/entrypoint-standby.sh"]
     command:
       - "postgres"
       - "-c"
-      - "max_logical_replication_workers=4"
+      - "hot_standby=on"
       - "-c"
       - "max_worker_processes=10"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-travel_api}
       POSTGRES_USER: ${POSTGRES_USER:-travel_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env or environment}
+      PRIMARY_HOST: postgres
+      PRIMARY_PORT: 5432
+      REPLICATION_USER: repuser
+      REPLICATION_PASSWORD: rep_pass
+      REPLICATION_SLOT: standby_slot
+      STANDBY_APP_NAME: postgres_sub
     ports:
       - "${POSTGRES_SUB_PORT:-55432}:5432"
     volumes:
       - postgres_sub_data:/var/lib/postgresql/data
-      - ./db/replications/common/500_orchestrate.sh:/docker-entrypoint-initdb.d/500_orchestrate.sh:ro
-      - ./db/migrations:/docker-entrypoint-migrations:ro
-      - ./db/replications/subscriber:/docker-entrypoint-replications:ro
+      - ./db/replications/standby:/docker-entrypoint-replications:ro
     networks:
       - backend
     healthcheck:

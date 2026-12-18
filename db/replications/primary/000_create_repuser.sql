@@ -6,9 +6,3 @@ BEGIN
     EXECUTE format('GRANT CONNECT ON DATABASE %I TO repuser', current_database());
 END
 $$;
-
-GRANT USAGE ON SCHEMA public TO repuser;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO repuser;
-
-ALTER DEFAULT PRIVILEGES IN SCHEMA public
-GRANT SELECT ON TABLES TO repuser;
