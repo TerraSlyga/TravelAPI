@@ -51,9 +51,11 @@ function makeRequest(method, url, body = null, expectedStatuses = [200], operati
     errorRate.add(0);
   }
 
-  // Трекінг конфліктів залишається як є. Він буде спрацьовувати, але не викликатиме помилку.
+  // Трекінг конфліктів optimistic locking (HTTP 409) як справжнього Rate (0..1) для k6 / Prometheus / Grafana
   if (response.status === 409) {
     conflictRate.add(1);
+  } else if (operationType === 'write') {
+    conflictRate.add(0);
   }
 
   return response;

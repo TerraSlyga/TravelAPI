@@ -50,7 +50,7 @@
 import { check, sleep, group } from 'k6';
 import { Rate, Counter, Trend } from 'k6/metrics';
 import { randomIntBetween } from 'k6';
-import { DEFAULT_THRESHOLDS } from '../../../../Users/terra/Downloads/SumDU.DDS.25F.lab2/config/endpoints.js';
+import { DEFAULT_THRESHOLDS } from '../config/endpoints.js';
 import {
   createTravelPlan,
   getTravelPlan,
@@ -62,12 +62,12 @@ import {
   deleteLocation,
   checkHealth,
   thinkTime,
-} from '../../../../Users/terra/Downloads/SumDU.DDS.25F.lab2/utils/api-client.js';
+} from '../utils/api-client.js';
 import {
   generateTravelPlan,
   generateLocation,
   generateLocationWithDates,
-} from '../../../../Users/terra/Downloads/SumDU.DDS.25F.lab2/utils/data-generator.js';
+} from '../utils/data-generator.js';
 
 // Кастомні метрики для user journeys
 const sessionCompleted = new Rate('session_completion_rate');

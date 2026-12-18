@@ -45,3 +45,12 @@ export const STRESS_THRESHOLDS = {
   'http_req_failed': ['rate<0.05'],
   'api_errors': ['rate<0.05'],
 };
+
+/**
+ * Спільні опції телеметрії k6 для стрімінгу метрик у Prometheus / Grafana:
+ * - додає p(99) до summaryTrendStats поруч із avg, min, med, max, p(90), p(95)
+ * - зберігає системні теги та кастомні теги stage / phase / time_window / type / endpoint
+ */
+export const MONITORING_OPTIONS = {
+  summaryTrendStats: ['avg', 'min', 'med', 'max', 'p(90)', 'p(95)', 'p(99)'],
+};

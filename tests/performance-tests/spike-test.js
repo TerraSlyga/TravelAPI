@@ -41,6 +41,7 @@ import exec from 'k6/execution';
 import { Counter, Rate, Trend } from 'k6/metrics';
 import {
   BASE_URL,
+  MONITORING_OPTIONS,
   STRESS_THRESHOLDS,
 } from '../config/endpoints.js';
 import {
@@ -284,6 +285,7 @@ export const options = {
     { duration: RECOVERY_DROP_DURATION, target: 0 },            // Спад навантаження до 0 VUs за 1m (recovery)
   ],
 
+  ...MONITORING_OPTIONS,
   thresholds: buildSpikeThresholds(),
   noConnectionReuse: false,
   userAgent: 'K6-SpikeTest/1.0',

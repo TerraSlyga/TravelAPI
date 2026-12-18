@@ -50,20 +50,19 @@
 
 import { check, sleep } from 'k6';
 import { Rate, Trend } from 'k6/metrics';
-import { DEFAULT_THRESHOLDS } from '../../../../Users/terra/Downloads/SumDU.DDS.25F.lab2/config/endpoints.js';
+import { DEFAULT_THRESHOLDS, ENDPOINTS } from '../config/endpoints.js';
 import {
   createTravelPlan,
   addLocation,
   updateTravelPlan,
   deleteTravelPlan,
   testValidation,
-} from '../../../../Users/terra/Downloads/SumDU.DDS.25F.lab2/utils/api-client.js';
+} from '../utils/api-client.js';
 import {
   generateTravelPlan,
   generateLocation,
   generateInvalidData,
-} from '../../../../Users/terra/Downloads/SumDU.DDS.25F.lab2/utils/data-generator.js';
-import { ENDPOINTS } from '../../../../Users/terra/Downloads/SumDU.DDS.25F.lab2/config/endpoints.js';
+} from '../utils/data-generator.js';
 
 // Спеціальні метрики
 const validationErrors = new Rate('validation_errors');

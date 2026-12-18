@@ -48,7 +48,7 @@
 
 import { check, sleep } from 'k6';
 import { Rate, Counter, Trend } from 'k6/metrics';
-import { STRESS_THRESHOLDS } from '../../../../Users/terra/Downloads/SumDU.DDS.25F.lab2/config/endpoints.js';
+import { STRESS_THRESHOLDS } from '../config/endpoints.js';
 import {
   createTravelPlan,
   getTravelPlan,
@@ -59,12 +59,12 @@ import {
   deleteTravelPlan,
   deleteLocation,
   thinkTime,
-} from '../../../../Users/terra/Downloads/SumDU.DDS.25F.lab2/utils/api-client.js';
+} from '../utils/api-client.js';
 import {
   generateTravelPlan,
   generateLocation,
   generateMultipleLocations,
-} from '../../../../Users/terra/Downloads/SumDU.DDS.25F.lab2/utils/data-generator.js';
+} from '../utils/data-generator.js';
 
 // Кастомні метрики для запису
 const writeOperations = new Counter('write_operations');

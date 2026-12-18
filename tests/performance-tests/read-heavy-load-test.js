@@ -44,7 +44,7 @@
 import { check, sleep } from 'k6';
 import { SharedArray } from 'k6/data';
 import { Rate, Counter } from 'k6/metrics';
-import { DEFAULT_THRESHOLDS } from '../../../../Users/terra/Downloads/SumDU.DDS.25F.lab2/config/endpoints.js';
+import { DEFAULT_THRESHOLDS } from '../config/endpoints.js';
 import {
   createTravelPlan,
   getTravelPlan,
@@ -53,11 +53,11 @@ import {
   updateTravelPlan,
   deleteTravelPlan,
   thinkTime,
-} from '../../../../Users/terra/Downloads/SumDU.DDS.25F.lab2/utils/api-client.js';
+} from '../utils/api-client.js';
 import {
   generateTravelPlan,
   generateLocation,
-} from '../../../../Users/terra/Downloads/SumDU.DDS.25F.lab2/utils/data-generator.js';
+} from '../utils/data-generator.js';
 
 // Кастомні метрики для читання
 const readOperations = new Counter('read_operations');

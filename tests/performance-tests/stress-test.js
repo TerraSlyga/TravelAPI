@@ -31,6 +31,7 @@ import exec from 'k6/execution';
 import { Counter, Rate, Trend } from 'k6/metrics';
 import {
   BASE_URL,
+  MONITORING_OPTIONS,
   STRESS_THRESHOLDS,
 } from '../config/endpoints.js';
 import {
@@ -274,6 +275,7 @@ export const options = {
 
   thresholds: buildThresholds(),
 
+  ...MONITORING_OPTIONS,
   noConnectionReuse: false,
   userAgent: 'K6-SteppingStressTest/1.0',
 };

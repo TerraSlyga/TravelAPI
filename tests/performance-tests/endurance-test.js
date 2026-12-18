@@ -44,6 +44,7 @@ import {
   BASE_URL,
   DEFAULT_THRESHOLDS,
   LOAD_THRESHOLDS,
+  MONITORING_OPTIONS,
 } from '../config/endpoints.js';
 import {
   checkHealth,
@@ -266,6 +267,7 @@ export const options = {
     { duration: RAMPDOWN_DURATION, target: 0 },              // 5m: плавне зниження до 0 VUs
   ],
 
+  ...MONITORING_OPTIONS,
   thresholds: buildEnduranceThresholds(),
   noConnectionReuse: false,
   userAgent: 'K6-EnduranceTest/1.0',

@@ -42,6 +42,7 @@ import {
   BASE_URL,
   DEFAULT_THRESHOLDS,
   LOAD_THRESHOLDS,
+  MONITORING_OPTIONS,
 } from '../config/endpoints.js';
 import {
   checkHealth,
@@ -133,6 +134,7 @@ export const options = {
     'checks': ['rate>0.95'],
   },
 
+  ...MONITORING_OPTIONS,
   noConnectionReuse: false,
   userAgent: 'K6-LoadTest/1.0',
 };

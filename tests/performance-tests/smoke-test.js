@@ -36,7 +36,7 @@
  */
 
 import { sleep } from 'k6';
-import { SMOKE_THRESHOLDS } from '../config/endpoints.js';
+import { MONITORING_OPTIONS, SMOKE_THRESHOLDS } from '../config/endpoints.js';
 import {
   checkHealth,
   createTravelPlan,
@@ -83,6 +83,7 @@ export const options = {
     'checks': ['rate>0.90'],
   },
 
+  ...MONITORING_OPTIONS,
   userAgent: 'K6-SmokeTest/1.0',
 };
 
