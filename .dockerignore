@@ -1,0 +1,48 @@
+# Version control
+.git
+.gitignore
+.gitattributes
+.github
+
+# Local environment secrets and configs
+.env
+.env.*
+!.env.example
+
+# Docker & orchestration files not needed inside build context
+Dockerfile*
+docker-compose*.yml
+docker/
+
+# Build outputs & caches
+target/
+build/
+.mvn/wrapper/maven-wrapper.jar
+
+# IDEs & editors
+.idea/
+*.iws
+*.iml
+*.ipr
+.vscode/
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+nbproject/
+nbbuild/
+dist/
+nbdist/
+.nb-gradle/
+
+# Documentation, tests & performance artifacts
+docs/
+tests/
+k6-results/
+HELP.md
+readme.md
+README.md
+*.log
