@@ -1,0 +1,37 @@
+[general]
+host = "0.0.0.0"
+port = 6432
+enable_prometheus_exporter = true
+prometheus_exporter_port = 9930
+connect_timeout = 5000
+idle_timeout = 30000
+healthcheck_timeout = 1000
+healthcheck_delay = 30000
+shutdown_timeout = 5000
+ban_time = 10
+log_client_connections = false
+log_client_disconnections = false
+admin_username = "@@PGCAT_ADMIN_USER@@"
+admin_password = "@@PGCAT_ADMIN_PASSWORD@@"
+
+[pools.@@POSTGRES_DB@@]
+pool_mode = "transaction"
+load_balancing_mode = "loc"
+default_role = "primary"
+query_parser_enabled = true
+query_parser_read_write_splitting = true
+primary_reads_enabled = false
+
+[pools.@@POSTGRES_DB@@.users.0]
+username = "@@POSTGRES_USER@@"
+password = "@@POSTGRES_PASSWORD@@"
+pool_size = 20
+statement_timeout = 0
+
+[pools.@@POSTGRES_DB@@.shards.0]
+database = "@@POSTGRES_DB@@"
+servers = [
+    ["postgres", 5432, "primary"],
+    ["postgres_sub", 5432, "replica"],
+    ["postgres_sub2", 5432, "replica"],
+]

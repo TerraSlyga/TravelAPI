@@ -1,3 +1,46 @@
+x-postgres-replica: &postgres-replica
+  image: postgres:16-alpine
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+  entrypoint: ["/bin/bash", "/docker-entrypoint-replications/entrypoint-standby.sh"]
+  command:
+    - "postgres"
+    - "-c"
+    - "hot_standby=on"
+    - "-c"
+    - "password_encryption=scram-sha-256"
+    - "-c"
+    - "max_worker_processes=10"
+  expose:
+    - "5432"
+  networks:
+    - backend
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+    interval: 5s
+    timeout: 5s
+    retries: 10
+    start_period: 10s
+  deploy:
+    resources:
+      limits:
+        cpus: "${POSTGRES_CPU_LIMIT:-2.0}"
+        memory: ${POSTGRES_MEMORY_LIMIT:-1G}
+      reservations:
+        cpus: "${POSTGRES_CPU_RESERVATION:-0.50}"
+        memory: ${POSTGRES_MEMORY_RESERVATION:-256M}
+
+x-postgres-replica-env: &postgres-replica-env
+  POSTGRES_DB: ${POSTGRES_DB:-travel_api}
+  POSTGRES_USER: ${POSTGRES_USER:-travel_user}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env or environment}
+  PRIMARY_HOST: ${PRIMARY_HOST:-postgres}
+  PRIMARY_PORT: ${PRIMARY_PORT:-5432}
+  REPLICATION_USER: ${REPLICATION_USER:?REPLICATION_USER must be set in .env or environment}
+  REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?REPLICATION_PASSWORD must be set in .env or environment}
+
 services:
   travel-api:
     build:
@@ -7,11 +50,11 @@ services:
     container_name: travel-api
     restart: unless-stopped
     depends_on:
-      postgres:
+      pgcat:
         condition: service_healthy
     environment:
       SERVER_PORT: ${SERVER_PORT:-4567}
-      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-travel_api}
+      DB_URL: jdbc:postgresql://pgcat:6432/${POSTGRES_DB:-travel_api}?readOnlyMode=transaction&prepareThreshold=0
       DB_USERNAME: ${POSTGRES_USER:-travel_user}
       DB_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env or environment}
       JPA_DDL_AUTO: ${JPA_DDL_AUTO:-validate}
@@ -22,12 +65,14 @@ services:
       CACHE_TTL: ${CACHE_TTL:-5m}
       JAVA_OPTS: ${JAVA_OPTS:--XX:+UseContainerSupport -XX:InitialRAMPercentage=25.0 -XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError}
     ports:
-      - "${SERVER_PORT:-4567}:${SERVER_PORT:-4567}"
+      - "${BIND_ADDRESS:-127.0.0.1}:${SERVER_PORT:-4567}:${SERVER_PORT:-4567}"
     volumes:
       - travel_api_logs:/app/logs
     networks:
-      - backend
-      - monitoring
+      backend:
+        gw_priority: 0
+      monitoring:
+        gw_priority: 1
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 -O - http://127.0.0.1:${SERVER_PORT:-4567}/health | grep -q '\"status\":\"healthy\"' || exit 1"]
       interval: 15s
@@ -61,6 +106,8 @@ services:
       - "-c"
       - "hot_standby=on"
       - "-c"
+      - "password_encryption=scram-sha-256"
+      - "-c"
       - "synchronous_commit=${POSTGRES_SYNC_COMMIT:-on}"
       - "-c"
       - "synchronous_standby_names=${POSTGRES_SYNC_STANDBY_NAMES:-}"
@@ -68,8 +115,13 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-travel_api}
       POSTGRES_USER: ${POSTGRES_USER:-travel_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env or environment}
-    ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      REPLICATION_USER: ${REPLICATION_USER:?REPLICATION_USER must be set in .env or environment}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:?REPLICATION_PASSWORD must be set in .env or environment}
+      REPLICATION_SLOT: ${REPLICATION_SLOT:-standby_slot}
+      REPLICATION_SLOT_2: ${REPLICATION_SLOT_2:-standby_slot_2}
+      BACKEND_SUBNET: ${BACKEND_SUBNET:-172.28.0.0/24}
+    expose:
+      - "5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./db/replications/common/500_orchestrate.sh:/docker-entrypoint-initdb.d/500_orchestrate.sh:ro
@@ -93,51 +145,56 @@ services:
           memory: ${POSTGRES_MEMORY_RESERVATION:-256M}
 
   postgres_sub:
-    image: postgres:16-alpine
+    <<: *postgres-replica
     container_name: travel-api-postgres-sub
+    environment:
+      <<: *postgres-replica-env
+      REPLICATION_SLOT: ${REPLICATION_SLOT:-standby_slot}
+      STANDBY_APP_NAME: postgres_sub
+    volumes:
+      - postgres_sub_data:/var/lib/postgresql/data
+      - ./db/replications/standby:/docker-entrypoint-replications:ro
+
+  postgres_sub2:
+    <<: *postgres-replica
+    container_name: travel-api-postgres-sub2
+    environment:
+      <<: *postgres-replica-env
+      REPLICATION_SLOT: ${REPLICATION_SLOT_2:-standby_slot_2}
+      STANDBY_APP_NAME: postgres_sub2
+    volumes:
+      - postgres_sub2_data:/var/lib/postgresql/data
+      - ./db/replications/standby:/docker-entrypoint-replications:ro
+
+  pgcat:
+    build:
+      context: ./docker/pgcat
+    image: travel-api-pgcat:latest
+    container_name: travel-api-pgcat
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
-    entrypoint: ["/bin/bash", "/docker-entrypoint-replications/entrypoint-standby.sh"]
-    command:
-      - "postgres"
-      - "-c"
-      - "hot_standby=on"
-      - "-c"
-      - "max_worker_processes=10"
+      postgres_sub:
+        condition: service_healthy
+      postgres_sub2:
+        condition: service_healthy
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-travel_api}
       POSTGRES_USER: ${POSTGRES_USER:-travel_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env or environment}
-      PRIMARY_HOST: postgres
-      PRIMARY_PORT: 5432
-      REPLICATION_USER: repuser
-      REPLICATION_PASSWORD: rep_pass
-      REPLICATION_SLOT: standby_slot
-      STANDBY_APP_NAME: postgres_sub
-    ports:
-      - "${POSTGRES_SUB_PORT:-55432}:5432"
-    volumes:
-      - postgres_sub_data:/var/lib/postgresql/data
-      - ./db/replications/standby:/docker-entrypoint-replications:ro
+      PGCAT_ADMIN_USER: ${PGCAT_ADMIN_USER:-pgcat_admin}
+      PGCAT_ADMIN_PASSWORD: ${PGCAT_ADMIN_PASSWORD:?PGCAT_ADMIN_PASSWORD must be set in .env or environment}
+    expose:
+      - "6432"
     networks:
       - backend
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 6432"]
       interval: 5s
-      timeout: 5s
+      timeout: 3s
       retries: 10
-      start_period: 10s
-    deploy:
-      resources:
-        limits:
-          cpus: "${POSTGRES_CPU_LIMIT:-2.0}"
-          memory: ${POSTGRES_MEMORY_LIMIT:-1G}
-        reservations:
-          cpus: "${POSTGRES_CPU_RESERVATION:-0.50}"
-          memory: ${POSTGRES_MEMORY_RESERVATION:-256M}
-
+      start_period: 5s
   prometheus:
     image: prom/prometheus:v2.55.1
     container_name: travel-api-prometheus
@@ -149,7 +206,7 @@ services:
       - '--web.enable-remote-write-receiver'
       - '--enable-feature=native-histograms,otlp-write-receiver'
     ports:
-      - "${PROMETHEUS_PORT:-9090}:9090"
+      - "${BIND_ADDRESS:-127.0.0.1}:${PROMETHEUS_PORT:-9090}:9090"
     volumes:
       - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
@@ -185,7 +242,7 @@ services:
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/travelapi-k6-dashboard.json
     ports:
-      - "${GRAFANA_PORT:-3000}:3000"
+      - "${BIND_ADDRESS:-127.0.0.1}:${GRAFANA_PORT:-3000}:3000"
     volumes:
       - ./docker/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ./docker/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
@@ -211,6 +268,10 @@ services:
 networks:
   backend:
     driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: ${BACKEND_SUBNET:-172.28.0.0/24}
   monitoring:
     driver: bridge
 
@@ -218,5 +279,6 @@ volumes:
   travel_api_logs:
   postgres_data:
   postgres_sub_data:
+  postgres_sub2_data:
   prometheus_data:
   grafana_data:

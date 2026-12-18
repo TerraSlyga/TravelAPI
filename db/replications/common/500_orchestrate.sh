@@ -11,7 +11,14 @@ run_sql_dir() {
     case "$entry" in
       *.sql)
         echo "Applying SQL: $entry"
-        psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f "$entry"
+        psql -v ON_ERROR_STOP=1 \
+          -U "$POSTGRES_USER" \
+          -d "$POSTGRES_DB" \
+          -v rep_user="${REPLICATION_USER:-}" \
+          -v rep_password="${REPLICATION_PASSWORD:-}" \
+          -v rep_slot="${REPLICATION_SLOT:-}" \
+          -v rep_slot_2="${REPLICATION_SLOT_2:-}" \
+          -f "$entry"
         ;;
       *.sh)
         echo "Running SH: $entry"
