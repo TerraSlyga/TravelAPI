@@ -36,7 +36,7 @@
  */
 
 import { sleep } from 'k6';
-import { SMOKE_THRESHOLDS } from '../../../../Users/terra/Downloads/SumDU.DDS.25F.lab2/config/endpoints.js';
+import { SMOKE_THRESHOLDS } from '../config/endpoints.js';
 import {
   checkHealth,
   createTravelPlan,
@@ -47,11 +47,11 @@ import {
   listTravelPlans,
   verifyPlanDeleted,
   thinkTime,
-} from '../../../../Users/terra/Downloads/SumDU.DDS.25F.lab2/utils/api-client.js';
+} from '../utils/api-client.js';
 import {
   generateTravelPlan,
   generateLocation,
-} from '../../../../Users/terra/Downloads/SumDU.DDS.25F.lab2/utils/data-generator.js';
+} from '../utils/data-generator.js';
 
 // ============================================================================
 // НАЛАШТУВАННЯ ТЕСТУ

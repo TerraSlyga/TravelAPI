@@ -1,0 +1,230 @@
+name: k6 Performance Tests
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - 'src/**'
+      - 'pom.xml'
+      - 'docker/**'
+      - 'tests/config/**'
+      - 'tests/utils/**'
+      - 'tests/performance-tests/**'
+      - '.github/workflows/k6-performance.yml'
+  pull_request:
+    branches:
+      - main
+      - master
+    paths:
+      - 'src/**'
+      - 'pom.xml'
+      - 'docker/**'
+      - 'tests/config/**'
+      - 'tests/utils/**'
+      - 'tests/performance-tests/**'
+      - '.github/workflows/k6-performance.yml'
+  workflow_dispatch:
+    inputs:
+      load_warmup_vus:
+        description: 'Short load test warm-up VUs'
+        required: false
+        default: '10'
+      load_peak_vus:
+        description: 'Short load test peak VUs'
+        required: false
+        default: '25'
+      load_peak_duration:
+        description: 'Short load test sustained peak duration'
+        required: false
+        default: '45s'
+
+concurrency:
+  group: k6-performance-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  SERVER_PORT: '4567'
+  BASE_URL: 'http://127.0.0.1:4567'
+  DB_NAME: 'travel_api'
+  DB_USERNAME: 'travel_user'
+  DB_PASSWORD: 'travel_password'
+  DB_URL: 'jdbc:postgresql://127.0.0.1:5432/travel_api'
+  JPA_DDL_AUTO: 'validate'
+  RESULTS_DIR: 'k6-results'
+
+jobs:
+  k6-performance:
+    name: Smoke & Short Load Test (PostgreSQL 16 + Spring Boot + k6)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: travel_api
+          POSTGRES_USER: travel_user
+          POSTGRES_PASSWORD: travel_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U travel_user -d travel_api"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Initialize PostgreSQL 16 schema and triggers
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y postgresql-client
+          PGPASSWORD="${DB_PASSWORD}" psql \
+            -h 127.0.0.1 \
+            -p 5432 \
+            -U "${DB_USERNAME}" \
+            -d "${DB_NAME}" \
+            -v ON_ERROR_STOP=1 \
+            -f docker/init.sql
+
+      - name: Set up JDK for Spring Boot build & runtime
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '27'
+          cache: 'maven'
+
+      - name: Install Grafana k6
+        uses: grafana/setup-k6-action@v1
+
+      - name: Verify k6 version and inspect test scripts
+        run: |
+          k6 version
+          k6 inspect tests/performance-tests/smoke-test.js > /dev/null
+          k6 inspect tests/performance-tests/load-test.js > /dev/null
+
+      - name: Package Spring Boot service
+        run: |
+          chmod +x ./mvnw
+          ./mvnw -B clean package -DskipTests
+
+      - name: Start Spring Boot TravelAPI service and wait for /health
+        run: |
+          mkdir -p "${RESULTS_DIR}"
+          APP_JAR=$(ls target/*.jar | grep -v '\.original$' | head -n 1)
+          echo "Starting ${APP_JAR} on port ${SERVER_PORT}..."
+
+          nohup java \
+            -Xms256m \
+            -Xmx1024m \
+            -jar "${APP_JAR}" \
+            > "${RESULTS_DIR}/spring-boot.log" 2>&1 &
+          echo $! > "${RESULTS_DIR}/spring-boot.pid"
+
+          for attempt in $(seq 1 60); do
+            if curl -fsS "${BASE_URL}/health" | grep -q '"status":"healthy"'; then
+              echo "TravelAPI is healthy after ${attempt}s."
+              curl -fsS "${BASE_URL}/health"
+              echo ""
+              exit 0
+            fi
+            sleep 1
+          done
+
+          echo "ERROR: TravelAPI failed to become healthy within 60 seconds."
+          cat "${RESULTS_DIR}/spring-boot.log"
+          exit 1
+
+      - name: Run k6 Smoke Test (enforcing thresholds)
+        run: |
+          k6 run \
+            -e BASE_URL="${BASE_URL}" \
+            --out "json=${RESULTS_DIR}/smoke-metrics.json" \
+            --summary-export="${RESULTS_DIR}/smoke-summary.json" \
+            tests/performance-tests/smoke-test.js \
+            | tee "${RESULTS_DIR}/smoke-console.txt"
+
+      - name: Run k6 Short Load Test (enforcing thresholds)
+        env:
+          WARMUP_VUS: ${{ inputs.load_warmup_vus || '10' }}
+          PEAK_VUS: ${{ inputs.load_peak_vus || '25' }}
+          WARMUP_DURATION: '15s'
+          RAMPUP_DURATION: '20s'
+          PEAK_DURATION: ${{ inputs.load_peak_duration || '45s' }}
+          RAMPDOWN_DURATION: '15s'
+          COOLDOWN_DURATION: '10s'
+          SEED_PLANS_COUNT: '6'
+        run: |
+          k6 run \
+            -e BASE_URL="${BASE_URL}" \
+            -e WARMUP_VUS="${WARMUP_VUS}" \
+            -e PEAK_VUS="${PEAK_VUS}" \
+            -e WARMUP_DURATION="${WARMUP_DURATION}" \
+            -e RAMPUP_DURATION="${RAMPUP_DURATION}" \
+            -e PEAK_DURATION="${PEAK_DURATION}" \
+            -e RAMPDOWN_DURATION="${RAMPDOWN_DURATION}" \
+            -e COOLDOWN_DURATION="${COOLDOWN_DURATION}" \
+            -e SEED_PLANS_COUNT="${SEED_PLANS_COUNT}" \
+            --out "json=${RESULTS_DIR}/short-load-metrics.json" \
+            --summary-export="${RESULTS_DIR}/short-load-summary.json" \
+            tests/performance-tests/load-test.js \
+            | tee "${RESULTS_DIR}/short-load-console.txt"
+
+      - name: Publish k6 Summary to GitHub Step Summary
+        if: always()
+        run: |
+          {
+            echo "## k6 Performance Test Summary"
+            echo ""
+            if [ -f "${RESULTS_DIR}/smoke-summary.json" ]; then
+              echo "### 1. Smoke Test (\`tests/performance-tests/smoke-test.js\`)"
+              jq -r '
+                "- **Total Requests**: \(.metrics.http_reqs.count // 0) (\((.metrics.http_reqs.rate // 0) | .*100 | round / 100) req/s)",
+                "- **Latency p(95)**: \((.metrics.http_req_duration["p(95)"] // 0) | .*100 | round / 100) ms",
+                "- **HTTP Failure Rate**: \(((.metrics.http_req_failed.value // 0) * 10000 | round / 100))%",
+                "- **Checks Pass Rate**: \(((.metrics.checks.value // 0) * 10000 | round / 100))%"
+              ' "${RESULTS_DIR}/smoke-summary.json"
+              echo ""
+            fi
+
+            if [ -f "${RESULTS_DIR}/short-load-summary.json" ]; then
+              echo "### 2. Short Load Test (\`tests/performance-tests/load-test.js\`)"
+              jq -r '
+                "- **Total Requests**: \(.metrics.http_reqs.count // 0) (\((.metrics.http_reqs.rate // 0) | .*100 | round / 100) req/s)",
+                "- **Latency avg / p(95) / p(99)**: \((.metrics.http_req_duration.avg // 0) | .*100 | round / 100) ms / \((.metrics.http_req_duration["p(95)"] // 0) | .*100 | round / 100) ms / \((.metrics.http_req_duration["p(99)"] // 0) | .*100 | round / 100) ms",
+                "- **HTTP Failure Rate**: \(((.metrics.http_req_failed.value // 0) * 10000 | round / 100))%",
+                "- **Workflow Success Rate**: \(((.metrics.workflow_success_rate.value // 0) * 10000 | round / 100))%"
+              ' "${RESULTS_DIR}/short-load-summary.json"
+              echo ""
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Stop Spring Boot TravelAPI service
+        if: always()
+        run: |
+          if [ -f "${RESULTS_DIR}/spring-boot.pid" ]; then
+            APP_PID=$(cat "${RESULTS_DIR}/spring-boot.pid")
+            if kill -0 "${APP_PID}" 2>/dev/null; then
+              kill "${APP_PID}" || true
+            fi
+          fi
+
+      - name: Upload k6 JSON metrics, summaries, and service logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-performance-artifacts-${{ github.run_number }}
+          path: |
+            ${{ env.RESULTS_DIR }}/*-metrics.json
+            ${{ env.RESULTS_DIR }}/*-summary.json
+            ${{ env.RESULTS_DIR }}/*-console.txt
+            ${{ env.RESULTS_DIR }}/spring-boot.log
+          if-no-files-found: error
+          retention-days: 14
