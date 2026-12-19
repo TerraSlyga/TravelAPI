@@ -12,3 +12,7 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+
+travelapi:
+  sharding:
+    enabled: false

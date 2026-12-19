@@ -68,10 +68,10 @@ public class ShardedDataSourceConfig {
                 config.setMinimumIdle(properties.minimumIdle());
                 config.setConnectionTimeout(properties.connectionTimeout());
 
+                log.info("Initializing shard pool '{}' -> {}", shardKey, jdbcUrl);
                 HikariDataSource pool = new HikariDataSource(config);
                 hikariPools.add(pool);
                 shardPools.put(shardKey, pool);
-                log.info("Initialized shard pool '{}' -> {}", shardKey, jdbcUrl);
             }
         } catch (RuntimeException ex) {
             for (HikariDataSource created : hikariPools) {

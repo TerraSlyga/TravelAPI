@@ -34,6 +34,7 @@ COPY --from=builder --chown=travelapi:travelapi /build/extracted/spring-boot-loa
 COPY --from=builder --chown=travelapi:travelapi /build/extracted/snapshot-dependencies/ ./
 COPY --from=builder --chown=travelapi:travelapi /build/extracted/application/ ./
 COPY --chown=travelapi:travelapi mapping.json /app/mapping.json
+COPY --chown=travelapi:travelapi --chmod=0755 shard-migrate.sh /app/shard-migrate.sh
 
 ENV SERVER_PORT=4567 \
     JAVA_OPTS="-XX:+UseContainerSupport -XX:InitialRAMPercentage=25.0 -XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError"

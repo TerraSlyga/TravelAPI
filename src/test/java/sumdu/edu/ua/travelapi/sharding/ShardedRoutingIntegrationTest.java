@@ -116,6 +116,7 @@ class ShardedRoutingIntegrationTest {
         for (String key : ShardRoutingContext.ALL_SHARD_KEYS) {
             ShardTarget target = prodMapping.get(key);
             assertThat(target.database()).isEqualTo("db_" + key);
+            assertThat(target.localPort()).isBetween(5432, 5435);
             assertThat(target.resolveJdbcUrl()).endsWith("/db_" + key);
             services.add(target.service());
             databases.add(target.database());

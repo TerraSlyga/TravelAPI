@@ -92,6 +92,8 @@ services:
       <<: *postgres-shard-env
       POSTGRES_DB: db_0
       SHARD_DBS: "db_0 db_1 db_2 db_3"
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${POSTGRES_00_PORT:-5432}:5432"
     volumes:
       - postgres_00_data:/var/lib/postgresql/data
       - ./db/sharding/init_shards.sh:/docker-entrypoint-initdb.d/001_init_shards.sh:ro
@@ -104,6 +106,8 @@ services:
       <<: *postgres-shard-env
       POSTGRES_DB: db_4
       SHARD_DBS: "db_4 db_5 db_6 db_7"
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${POSTGRES_01_PORT:-5433}:5432"
     volumes:
       - postgres_01_data:/var/lib/postgresql/data
       - ./db/sharding/init_shards.sh:/docker-entrypoint-initdb.d/001_init_shards.sh:ro
@@ -116,6 +120,8 @@ services:
       <<: *postgres-shard-env
       POSTGRES_DB: db_8
       SHARD_DBS: "db_8 db_9 db_a db_b"
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${POSTGRES_02_PORT:-5434}:5432"
     volumes:
       - postgres_02_data:/var/lib/postgresql/data
       - ./db/sharding/init_shards.sh:/docker-entrypoint-initdb.d/001_init_shards.sh:ro
@@ -128,6 +134,8 @@ services:
       <<: *postgres-shard-env
       POSTGRES_DB: db_c
       SHARD_DBS: "db_c db_d db_e db_f"
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${POSTGRES_03_PORT:-5435}:5432"
     volumes:
       - postgres_03_data:/var/lib/postgresql/data
       - ./db/sharding/init_shards.sh:/docker-entrypoint-initdb.d/001_init_shards.sh:ro
@@ -206,7 +214,6 @@ services:
 networks:
   backend:
     driver: bridge
-    internal: true
     ipam:
       config:
         - subnet: ${BACKEND_SUBNET:-172.28.0.0/24}
