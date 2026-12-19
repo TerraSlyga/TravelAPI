@@ -4,8 +4,6 @@ import jakarta.persistence.CascadeType;
 import jakarta.persistence.CheckConstraint;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.OneToMany;
@@ -29,6 +27,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
 import org.hibernate.annotations.ColumnDefault;
+import org.springframework.data.domain.Persistable;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -64,10 +63,9 @@ import java.util.UUID;
 @AllArgsConstructor
 @Builder
 @ToString(exclude = "locations")
-public class TravelPlan {
+public class TravelPlan implements Persistable<UUID> {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "id", updatable = false, nullable = false)
     private UUID id;
 
@@ -121,8 +119,7 @@ public class TravelPlan {
             check = @CheckConstraint(name = "check_version_positive", constraint = "version > 0")
     )
     @ColumnDefault("1")
-    @Builder.Default
-    private Integer version = 1;
+    private Integer version;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     @ColumnDefault("NOW()")
@@ -154,6 +151,9 @@ public class TravelPlan {
 
     @PrePersist
     protected void onCreate() {
+        if (id == null) {
+            id = UUID.randomUUID();
+        }
         if (currency == null) {
             currency = "USD";
         }
@@ -168,6 +168,11 @@ public class TravelPlan {
             createdAt = now;
         }
         updatedAt = now;
+    }
+
+    @Override
+    public boolean isNew() {
+        return version == null;
     }
 
     @PreUpdate

@@ -1,12 +1,13 @@
 package sumdu.edu.ua.travelapi.controller;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import sumdu.edu.ua.travelapi.dto.HealthCheckResponse;
+import sumdu.edu.ua.travelapi.sharding.ShardRoutingDataSource;
 
 import javax.sql.DataSource;
 import java.lang.management.ManagementFactory;
@@ -14,10 +15,10 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.time.Instant;
+import java.util.Map;
 
 @Slf4j
 @RestController
-@RequiredArgsConstructor
 public class HealthController {
 
     private static final String STATUS_HEALTHY = "healthy";
@@ -25,6 +26,15 @@ public class HealthController {
     private static final int DB_QUERY_TIMEOUT_SECONDS = 2;
 
     private final DataSource dataSource;
+    private final ShardRoutingDataSource shardRoutingDataSource;
+
+    public HealthController(
+            DataSource dataSource,
+            ObjectProvider<ShardRoutingDataSource> shardRoutingDataSourceProvider
+    ) {
+        this.dataSource = dataSource;
+        this.shardRoutingDataSource = shardRoutingDataSourceProvider.getIfAvailable();
+    }
 
     @GetMapping("/health")
     public ResponseEntity<HealthCheckResponse> healthCheck() {
@@ -49,14 +59,26 @@ public class HealthController {
     }
 
     private boolean checkDatabase() {
-        try (Connection connection = dataSource.getConnection();
+        if (shardRoutingDataSource != null) {
+            for (Map.Entry<String, DataSource> entry : shardRoutingDataSource.getShardPools().entrySet()) {
+                if (!pingDataSource(entry.getValue(), "shard-" + entry.getKey())) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return pingDataSource(dataSource, "default");
+    }
+
+    private boolean pingDataSource(DataSource target, String label) {
+        try (Connection connection = target.getConnection();
              PreparedStatement statement = connection.prepareStatement("SELECT 1")) {
             statement.setQueryTimeout(DB_QUERY_TIMEOUT_SECONDS);
             try (ResultSet rs = statement.executeQuery()) {
                 return rs.next();
             }
         } catch (Exception ex) {
-            log.warn("Database health check failed: {}", ex.getMessage());
+            log.warn("Database health check failed on {}: {}", label, ex.getMessage());
             return false;
         }
     }

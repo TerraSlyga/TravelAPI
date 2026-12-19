@@ -1,0 +1,98 @@
+{
+  "0": {
+    "service": "postgres_00",
+    "host": "postgres_00",
+    "port": 5432,
+    "database": "db_0"
+  },
+  "1": {
+    "service": "postgres_00",
+    "host": "postgres_00",
+    "port": 5432,
+    "database": "db_1"
+  },
+  "2": {
+    "service": "postgres_00",
+    "host": "postgres_00",
+    "port": 5432,
+    "database": "db_2"
+  },
+  "3": {
+    "service": "postgres_00",
+    "host": "postgres_00",
+    "port": 5432,
+    "database": "db_3"
+  },
+  "4": {
+    "service": "postgres_01",
+    "host": "postgres_01",
+    "port": 5432,
+    "database": "db_4"
+  },
+  "5": {
+    "service": "postgres_01",
+    "host": "postgres_01",
+    "port": 5432,
+    "database": "db_5"
+  },
+  "6": {
+    "service": "postgres_01",
+    "host": "postgres_01",
+    "port": 5432,
+    "database": "db_6"
+  },
+  "7": {
+    "service": "postgres_01",
+    "host": "postgres_01",
+    "port": 5432,
+    "database": "db_7"
+  },
+  "8": {
+    "service": "postgres_02",
+    "host": "postgres_02",
+    "port": 5432,
+    "database": "db_8"
+  },
+  "9": {
+    "service": "postgres_02",
+    "host": "postgres_02",
+    "port": 5432,
+    "database": "db_9"
+  },
+  "a": {
+    "service": "postgres_02",
+    "host": "postgres_02",
+    "port": 5432,
+    "database": "db_a"
+  },
+  "b": {
+    "service": "postgres_02",
+    "host": "postgres_02",
+    "port": 5432,
+    "database": "db_b"
+  },
+  "c": {
+    "service": "postgres_03",
+    "host": "postgres_03",
+    "port": 5432,
+    "database": "db_c"
+  },
+  "d": {
+    "service": "postgres_03",
+    "host": "postgres_03",
+    "port": 5432,
+    "database": "db_d"
+  },
+  "e": {
+    "service": "postgres_03",
+    "host": "postgres_03",
+    "port": 5432,
+    "database": "db_e"
+  },
+  "f": {
+    "service": "postgres_03",
+    "host": "postgres_03",
+    "port": 5432,
+    "database": "db_f"
+  }
+}

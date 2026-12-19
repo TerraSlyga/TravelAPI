@@ -5,8 +5,6 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
@@ -32,6 +30,7 @@ import lombok.ToString;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
+import org.springframework.data.domain.Persistable;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -74,10 +73,9 @@ import java.util.UUID;
 @AllArgsConstructor
 @Builder
 @ToString(exclude = "travelPlan")
-public class Location {
+public class Location implements Persistable<UUID> {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     @Column(name = "id", updatable = false, nullable = false)
     private UUID id;
 
@@ -145,8 +143,7 @@ public class Location {
             check = @CheckConstraint(name = "check_location_version_positive", constraint = "version > 0")
     )
     @ColumnDefault("1")
-    @Builder.Default
-    private Integer version = 1;
+    private Integer version;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     @ColumnDefault("NOW()")
@@ -159,12 +156,20 @@ public class Location {
 
     @PrePersist
     protected void onCreate() {
+        if (id == null) {
+            id = UUID.randomUUID();
+        }
         if (version == null) {
             version = 1;
         }
         if (createdAt == null) {
             createdAt = OffsetDateTime.now(ZoneOffset.UTC);
         }
+    }
+
+    @Override
+    public boolean isNew() {
+        return version == null;
     }
 
     @Override
